@@ -1,0 +1,22 @@
+services:
+  trendlens:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: trendlens-app
+    ports:
+      - "8000:8000"
+    environment:
+      TRENDLENS_DB_PATH: /app/data/trendlens.db
+      TRENDLENS_DEMO_MODE: ${TRENDLENS_DEMO_MODE:-true}
+      TRENDLENS_SECRET_KEY: ${TRENDLENS_SECRET_KEY:-}
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
+    volumes:
+      - trendlens_data:/app/data
+    restart: unless-stopped
+
+volumes:
+  trendlens_data:

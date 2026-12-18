@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TrendLens · GitHub Trending AI 架构雷达</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%234ea8ff'/%3E%3Cstop offset='100%25' stop-color='%237c5cff'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url(%23g)'/%3E%3Ctext x='32' y='42' font-family='sans-serif' font-size='28' font-weight='800' text-anchor='middle' fill='white'%3ETL%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="bg-glow" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <span class="brand-logo" aria-hidden="true">TL</span>
+        <div>
+          <div class="brand-title">TrendLens</div>
+          <div class="brand-sub">GitHub Trending AI 架构雷达与精读工作台</div>
+        </div>
+      </div>
+
+      <nav class="nav-tabs" aria-label="主导航">
+        <button class="tab-btn active" data-view="radar" id="nav-radar">AI 趋势雷达</button>
+        <button class="tab-btn" data-view="watchlist" id="nav-watchlist">
+          我的精读库 <span class="badge-count" id="watchlist-count">0</span>
+        </button>
+      </nav>
+
+      <div class="topbar-actions">
+        <span class="mode-pill" id="mode-pill" title="运行模式">检测中...</span>
+        <button class="icon-btn" id="theme-toggle" title="切换深浅色主题" aria-label="切换主题">☀️</button>
+        <div id="auth-slot">
+          <button class="btn btn-primary btn-sm" id="open-auth-btn">登录 / 注册</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-shell">
+    <!-- 雷达主视图 -->
+    <section id="view-radar" class="view-section">
+      <div class="hero-panel">
+        <div class="hero-text">
+          <h1>把每日开源热点拆成可复用的架构卡片</h1>
+          <p>自动抓取 Trending 仓库并按 Agent / 本地推理 / AI 前端 / DevTools 聚类，通过 SSE 实时流输出 4 维架构精读报告。</p>
+        </div>
+
+        <form class="custom-analyze-form" id="custom-analyze-form">
+          <input
+            type="text"
+            id="custom-repo-input"
+            class="input"
+            placeholder="输入任意 owner/repo 或 GitHub 链接（如 fastapi/fastapi）"
+            autocomplete="off"
+          />
+          <button type="submit" class="btn btn-accent">AI 拆解任意仓库</button>
+        </form>
+      </div>
+
+      <div class="toolbar">
+        <div class="toolbar-row">
+          <input
+            type="search"
+            id="search-input"
+            class="input search-input"
+            placeholder="搜索仓库名、描述或技术关键词..."
+          />
+          <select id="language-select" class="select" aria-label="编程语言筛选">
+            <option value="">全部语言</option>
+            <option value="Python">Python</option>
+            <option value="TypeScript">TypeScript</option>
+            <option value="C++">C++</option>
+            <option value="Rust">Rust</option>
+            <option value="Go">Go</option>
+            <option value="JavaScript">JavaScript</option>
+          </select>
+          <select id="since-select" class="select" aria-label="榜单周期">
+            <option value="daily">今日热门</option>
+            <option value="weekly">本周热门</option>
+            <option value="monthly">本月热门</option>
+          </select>
+          <button class="btn btn-ghost" id="sync-btn" type="button">立即同步 Trending</button>
+        </div>
+
+        <div class="category-chips" id="category-chips" role="tablist" aria-label="方向分类">
+          <button class="chip active" data-category="">全部</button>
+        </div>
+      </div>
+
+      <div id="radar-status" class="status-bar"></div>
+      <div id="repo-grid" class="repo-grid"></div>
+    </section>
+
+    <!-- 收藏精读工作台 -->
+    <section id="view-watchlist" class="view-section hidden">
+      <div class="watchlist-header">
+        <div>
+          <h2>我的精读与源码追踪台</h2>
+          <p class="muted">为高价值仓库标记精读进度，记录可落地的架构笔记。</p>
+        </div>
+        <div class="stats-strip" id="watchlist-stats"></div>
+      </div>
+      <div id="watchlist-container"></div>
+    </section>
+  </main>
+
+  <!-- 滑出式 SSE 架构拆解与精读抽屉 -->
+  <div id="drawer-backdrop" class="drawer-backdrop hidden"></div>
+  <aside id="repo-drawer" class="drawer hidden" aria-hidden="true">
+    <div class="drawer-header">
+      <div class="drawer-title-wrap">
+        <span class="badge" id="drawer-category"></span>
+        <h2 id="drawer-title">仓库详情</h2>
+      </div>
+      <button class="icon-btn" id="close-drawer-btn" aria-label="关闭抽屉">✕</button>
+    </div>
+
+    <div class="drawer-body">
+      <p id="drawer-desc" class="drawer-desc"></p>
+
+      <div class="drawer-meta-bar">
+        <span id="drawer-stats" class="muted"></span>
+        <div class="drawer-actions">
+          <a id="drawer-github-link" class="btn btn-ghost btn-sm" href="#" target="_blank" rel="noopener noreferrer">GitHub 原仓库</a>
+          <button id="drawer-reanalyze-btn" class="btn btn-accent btn-sm" type="button">运行 SSE 架构拆解</button>
+          <button id="drawer-bookmark-btn" class="btn btn-primary btn-sm" type="button">+ 加入精读库</button>
+        </div>
+      </div>
+
+      <!-- 实时 SSE 进度卡片 -->
+      <section id="sse-box" class="sse-box hidden">
+        <div class="sse-head">
+          <span class="sse-badge" id="sse-status-text">准备中</span>
+          <span id="sse-percent" class="mono">0%</span>
+        </div>
+        <div class="progress-track">
+          <div id="sse-progress-bar" class="progress-fill" style="width: 0%"></div>
+        </div>
+        <div id="sse-step-msg" class="sse-msg"></div>
+      </section>
+
+      <!-- 4 维架构拆解 -->
+      <section id="analysis-section" class="analysis-section">
+        <div class="section-head">
+          <h3>四维架构拆解报告</h3>
+          <span id="analysis-mode-tag" class="tag"></span>
+        </div>
+        <div id="analysis-content"></div>
+      </section>
+
+      <!-- 精读笔记区 -->
+      <section id="notes-section" class="notes-section">
+        <div class="section-head">
+          <h3>精读状态与 Markdown 笔记</h3>
+          <select id="drawer-watch-status" class="select select-sm hidden" aria-label="精读状态">
+            <option value="todo">待精读 (todo)</option>
+            <option value="reading">精读中 (reading)</option>
+            <option value="mastered">已吃透 (mastered)</option>
+          </select>
+        </div>
+        <div id="notes-body"></div>
+      </section>
+    </div>
+  </aside>
+
+  <!-- 登录 / 注册弹窗 -->
+  <div id="auth-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="auth-modal-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="auth-modal-title">登录 TrendLens</h3>
+        <button class="icon-btn" id="close-auth-btn" aria-label="关闭弹窗">✕</button>
+      </div>
+
+      <div class="auth-switch">
+        <button type="button" class="auth-tab active" data-auth-mode="login">登录</button>
+        <button type="button" class="auth-tab" data-auth-mode="register">注册新账号</button>
+      </div>
+
+      <form id="auth-form" class="auth-form">
+        <label class="field">
+          <span>用户名</span>
+          <input type="text" id="auth-username" class="input" required minlength="2" maxlength="32" autocomplete="username" />
+        </label>
+        <label class="field hidden" id="auth-email-field">
+          <span>邮箱（可选）</span>
+          <input type="email" id="auth-email" class="input" maxlength="120" autocomplete="email" />
+        </label>
+        <label class="field">
+          <span>密码（至少 6 位）</span>
+          <input type="password" id="auth-password" class="input" required minlength="6" maxlength="128" autocomplete="current-password" />
+        </label>
+        <div id="auth-error" class="form-error hidden"></div>
+        <button type="submit" class="btn btn-primary btn-block" id="auth-submit-btn">立即登录</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
