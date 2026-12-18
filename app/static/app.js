@@ -2,22 +2,6 @@
   const TOKEN_KEY = "trendlens_token";
   const THEME_KEY = "trendlens_theme";
 
-  const LANG_COLORS = {
-    Python: "#3572A5",
-    TypeScript: "#3178c6",
-    JavaScript: "#f1e05a",
-    "C++": "#f34b7d",
-    C: "#555555",
-    Rust: "#dea584",
-    Go: "#00ADD8",
-    Java: "#b07219",
-    Shell: "#89e051",
-  };
-
-  const SUN_SVG = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>`;
-  const MOON_SVG = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>`;
-  const STAR_SVG = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`;
-
   const state = {
     view: "radar",
     token: localStorage.getItem(TOKEN_KEY) || "",
@@ -57,19 +41,6 @@
     return String(n);
   }
 
-  function langDotHtml(language) {
-    const color = LANG_COLORS[language] || "#8b949e";
-    return `<span class="lang-dot" style="background:${esc(color)}"></span>`;
-  }
-
-  function repoTitleParts(fullName) {
-    const idx = String(fullName || "").indexOf("/");
-    if (idx === -1) return `<span class="repo-name">${esc(fullName)}</span>`;
-    const owner = fullName.slice(0, idx);
-    const name = fullName.slice(idx + 1);
-    return `<span class="repo-owner">${esc(owner)} / </span><span class="repo-name">${esc(name)}</span>`;
-  }
-
   function showToast(message) {
     const el = $("toast");
     el.textContent = message;
@@ -79,10 +50,10 @@
   }
 
   function applyTheme(theme) {
-    const target = theme === "light" ? "light" : "dark";
+    const target = theme === "dark" ? "dark" : "light";
     document.documentElement.setAttribute("data-theme", target);
     localStorage.setItem(THEME_KEY, target);
-    $("theme-toggle").innerHTML = target === "light" ? MOON_SVG : SUN_SVG;
+    $("theme-toggle").textContent = target === "dark" ? "浅色外观" : "深色外观";
   }
 
   async function api(path, options = {}) {
@@ -111,8 +82,8 @@
 
   function setView(viewName) {
     state.view = viewName;
-    $("nav-radar").classList.toggle("active", viewName === "radar");
-    $("nav-watchlist").classList.toggle("active", viewName === "watchlist");
+    $("nav-radar").setAttribute("aria-selected", viewName === "radar" ? "true" : "false");
+    $("nav-watchlist").setAttribute("aria-selected", viewName === "watchlist" ? "true" : "false");
     $("view-radar").classList.toggle("hidden", viewName !== "radar");
     $("view-watchlist").classList.toggle("hidden", viewName !== "watchlist");
     if (viewName === "watchlist") {
@@ -124,8 +95,8 @@
     const slot = $("auth-slot");
     if (state.user) {
       slot.innerHTML = `
-        <span class="mode-pill">@${esc(state.user.username)}</span>
-        <button class="btn btn-secondary btn-sm" id="logout-btn" type="button">退出</button>
+        <span class="scope-text">@${esc(state.user.username)}</span>
+        <button class="text-btn" id="logout-btn" type="button">退出</button>
       `;
       $("logout-btn").addEventListener("click", logout);
     } else {
@@ -144,7 +115,10 @@
     updateWatchlistCount();
     renderRepos();
     if (state.view === "watchlist") renderWatchlist();
-    if (state.activeRepo) renderDrawerNotesSection();
+    if (state.activeRepo) {
+      renderInspectorHeaderAndAnalysis();
+      renderInspectorNotes();
+    }
     showToast("已退出登录");
   }
 
@@ -183,11 +157,11 @@
   async function loadHealth() {
     try {
       const h = await api("/api/health");
-      const modeText = h.demo_mode ? "Demo" : "Live";
-      const llmText = h.llm_configured ? "LLM" : "Rule";
+      const modeText = h.demo_mode ? "演示样本" : "实时抓取";
+      const llmText = h.llm_configured ? "大模型" : "规则引擎";
       $("mode-pill").textContent = `${modeText} · ${llmText}`;
     } catch {
-      $("mode-pill").textContent = "Online";
+      $("mode-pill").textContent = "本地服务";
     }
   }
 
@@ -202,21 +176,34 @@
     if (since) params.set("since", since);
     if (refresh) params.set("refresh", "true");
 
-    $("radar-status").textContent = "正在加载 GitHub Trending 数据...";
+    $("radar-status").textContent = "正在同步列表...";
     try {
       const data = await api(`/api/trending?${params.toString()}`);
       state.repos = data.items || [];
       state.categories = data.categories || {};
-      renderCategoryChips();
+      renderCategoryLinks();
       renderRepos();
+
       const sourceLabel = data.source === "demo" ? "演示样本池" : "GitHub Trending";
-      $("radar-status").textContent = `共 ${data.total} 个仓库 · 来源：${sourceLabel}`;
+      $("radar-status").textContent = `显示 ${state.repos.length} / ${data.total} 个仓库 · ${sourceLabel}`;
+
+      if (!state.activeRepo && state.repos.length) {
+        selectRepository(state.repos[0], false, false);
+      } else if (state.activeRepo) {
+        const updated = state.repos.find(
+          (r) => r.full_name.toLowerCase() === state.activeRepo.full_name.toLowerCase()
+        );
+        if (updated) {
+          state.activeRepo = updated;
+          renderInspectorHeaderAndAnalysis();
+        }
+      }
     } catch (err) {
       $("radar-status").textContent = `加载失败：${err.message}`;
     }
   }
 
-  function renderCategoryChips() {
+  function renderCategoryLinks() {
     const container = $("category-chips");
     const totalAll = Object.values(state.categories).reduce((acc, v) => acc + Number(v || 0), 0);
     const ordered = [
@@ -229,14 +216,14 @@
     const list = [...ordered.filter((k) => k in state.categories), ...extras];
 
     const chips = [
-      `<button class="seg-tab ${state.categoryFilter === "" ? "active" : ""}" data-category="" type="button">全部 (${totalAll || state.repos.length})</button>`,
+      `<button class="cat-link ${state.categoryFilter === "" ? "active" : ""}" data-category="" type="button">全部 (${totalAll || state.repos.length})</button>`,
       ...list.map((cat) => {
         const active = state.categoryFilter === cat ? "active" : "";
-        return `<button class="seg-tab ${active}" data-category="${esc(cat)}" type="button">${esc(cat)} (${esc(state.categories[cat])})</button>`;
+        return `<button class="cat-link ${active}" data-category="${esc(cat)}" type="button">${esc(cat)} (${esc(state.categories[cat])})</button>`;
       }),
     ];
     container.innerHTML = chips.join("");
-    container.querySelectorAll(".seg-tab").forEach((btn) => {
+    container.querySelectorAll(".cat-link").forEach((btn) => {
       btn.addEventListener("click", () => {
         state.categoryFilter = btn.getAttribute("data-category") || "";
         loadTrending(false);
@@ -248,8 +235,8 @@
     const grid = $("repo-grid");
     if (!state.repos.length) {
       grid.innerHTML = `
-        <div class="empty-state">
-          <div>当前筛选条件下暂无仓库</div>
+        <div class="empty-detail">
+          <p>当前筛选条件下没有匹配的仓库。</p>
           <button class="btn btn-secondary btn-sm" id="reset-filters-btn" type="button">重置筛选</button>
         </div>
       `;
@@ -263,52 +250,80 @@
     }
 
     grid.innerHTML = state.repos
-      .map((repo, idx) => {
-        const rank = String(idx + 1).padStart(2, "0");
+      .map((repo) => {
+        const selected =
+          state.activeRepo &&
+          state.activeRepo.full_name.toLowerCase() === repo.full_name.toLowerCase();
         const hasAnalysis = Boolean(repo.analysis && repo.analysis.what_it_does);
         const bookmarked = state.watchlistByRepo.has(repo.full_name.toLowerCase());
+        const statusParts = [];
+        if (hasAnalysis) statusParts.push("已拆解");
+        if (bookmarked) statusParts.push("已收藏");
+
+        const metaParts = [
+          repo.category || "Open Source",
+          repo.language || "Multi",
+          `${formatStars(repo.stars)} stars`,
+        ];
+        if (repo.today_stars) metaParts.push(`+${repo.today_stars} today`);
+
         return `
-          <article class="repo-row" data-repo="${esc(repo.full_name)}">
-            <div class="repo-row-left">
-              <span class="rank-num">${rank}</span>
-              <div class="repo-main">
-                <div class="repo-head-line">
-                  <a class="repo-link" href="${esc(safeUrl(repo.url))}" target="_blank" rel="noopener noreferrer">${repoTitleParts(repo.full_name)}</a>
-                  <span class="tag-rect">${esc(repo.category || "Open Source")}</span>
-                  ${hasAnalysis ? '<span class="status-inline"><span class="status-dot"></span>已拆解</span>' : ""}
-                </div>
-                <p class="repo-desc">${esc(repo.description || "暂无项目简介")}</p>
-                <div class="repo-meta">
-                  <span class="meta-item">${langDotHtml(repo.language)}${esc(repo.language || "Multi")}</span>
-                  <span class="meta-item">${STAR_SVG} ${esc(formatStars(repo.stars))}</span>
-                  ${repo.today_stars ? `<span class="meta-item mono">+${esc(repo.today_stars)} today</span>` : ""}
-                </div>
-              </div>
+          <button
+            class="repo-row"
+            type="button"
+            role="option"
+            aria-selected="${selected ? "true" : "false"}"
+            data-repo="${esc(repo.full_name)}"
+          >
+            <div class="row-head">
+              <span class="row-name">${esc(repo.full_name)}</span>
+              ${statusParts.length ? `<span class="row-status">${esc(statusParts.join(" · "))}</span>` : ""}
             </div>
-            <div class="repo-row-actions">
-              <button class="btn btn-secondary btn-sm js-analyze" type="button" data-repo="${esc(repo.full_name)}">
-                ${hasAnalysis ? "查看报告" : "架构拆解"}
-              </button>
-              <button class="btn btn-secondary btn-sm js-bookmark" type="button" data-repo="${esc(repo.full_name)}">
-                ${bookmarked ? "已收藏" : "+ 收藏"}
-              </button>
-            </div>
-          </article>
+            <p class="row-desc">${esc(repo.description || "暂无项目简介")}</p>
+            <div class="row-meta">${esc(metaParts.join(" · "))}</div>
+          </button>
         `;
       })
       .join("");
 
-    grid.querySelectorAll(".js-analyze").forEach((btn) => {
+    grid.querySelectorAll(".repo-row").forEach((btn) => {
       btn.addEventListener("click", () => {
         const fullName = btn.getAttribute("data-repo");
         const repoObj = state.repos.find((r) => r.full_name === fullName);
-        openRepoDrawer(repoObj || { full_name: fullName }, !repoObj?.analysis);
+        if (repoObj) selectRepository(repoObj, false, true);
       });
     });
+  }
 
-    grid.querySelectorAll(".js-bookmark").forEach((btn) => {
-      btn.addEventListener("click", () => handleBookmark(btn.getAttribute("data-repo")));
-    });
+  async function selectRepository(repoObj, autoRun = false, openMobilePane = false) {
+    closeSseStream();
+    state.editingNoteId = null;
+    state.activeRepo = repoObj;
+
+    $("inspector-empty").classList.add("hidden");
+    $("inspector-active").classList.remove("hidden");
+    $("sse-box").classList.add("hidden");
+
+    if (openMobilePane) {
+      $("radar-directory").classList.add("mobile-detail-open");
+    }
+
+    renderRepos();
+    renderInspectorHeaderAndAnalysis();
+    renderInspectorNotes();
+
+    try {
+      const [owner, name] = repoObj.full_name.split("/");
+      const fresh = await api(`/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`);
+      state.activeRepo = fresh;
+      renderInspectorHeaderAndAnalysis();
+    } catch {
+      // Custom repository will be created on first analysis run
+    }
+
+    if (autoRun) {
+      await triggerAnalysisJob(repoObj.full_name);
+    }
   }
 
   async function handleBookmark(fullName) {
@@ -333,8 +348,8 @@
       renderRepos();
       if (state.view === "watchlist") renderWatchlist();
       if (state.activeRepo && state.activeRepo.full_name.toLowerCase() === fullName.toLowerCase()) {
-        renderDrawerHeaderAndAnalysis();
-        renderDrawerNotesSection();
+        renderInspectorHeaderAndAnalysis();
+        renderInspectorNotes();
       }
       showToast(`已收藏 ${fullName}`);
     } catch (err) {
@@ -349,95 +364,56 @@
     }
   }
 
-  async function openRepoDrawer(repoObj, autoRun = false) {
-    closeSseStream();
-    state.editingNoteId = null;
-    state.activeRepo = repoObj;
-    $("drawer-backdrop").classList.remove("hidden");
-    $("repo-drawer").classList.remove("hidden");
-    $("repo-drawer").setAttribute("aria-hidden", "false");
-    $("sse-box").classList.add("hidden");
-
-    renderDrawerHeaderAndAnalysis();
-    renderDrawerNotesSection();
-
-    try {
-      const [owner, name] = repoObj.full_name.split("/");
-      const fresh = await api(`/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`);
-      state.activeRepo = fresh;
-      renderDrawerHeaderAndAnalysis();
-    } catch {
-      // Custom repos not yet in DB will be populated by the analysis job
-    }
-
-    if (autoRun) {
-      await triggerAnalysisJob(repoObj.full_name);
-    }
-  }
-
-  function closeDrawer() {
-    closeSseStream();
-    $("drawer-backdrop").classList.add("hidden");
-    $("repo-drawer").classList.add("hidden");
-    $("repo-drawer").setAttribute("aria-hidden", "true");
-    state.activeRepo = null;
-  }
-
-  function renderDrawerHeaderAndAnalysis() {
+  function renderInspectorHeaderAndAnalysis() {
     const repo = state.activeRepo;
     if (!repo) return;
-    $("drawer-category").textContent = repo.category || "Open Source";
-    $("drawer-title").textContent = repo.full_name;
-    $("drawer-desc").textContent = repo.description || "点击下方「运行 SSE 架构拆解」拉取仓库上下文并生成结构化分析。";
+    $("drawer-category").textContent = repo.category || "开源仓库";
     const statsParts = [];
     if (repo.language) statsParts.push(repo.language);
-    if (repo.stars !== undefined) statsParts.push(`★ ${formatStars(repo.stars)}`);
+    if (repo.stars !== undefined) statsParts.push(`${formatStars(repo.stars)} stars`);
     $("drawer-stats").textContent = statsParts.join(" · ");
+    $("drawer-title").textContent = repo.full_name;
+    $("drawer-desc").textContent =
+      repo.description || "点击「生成架构拆解」拉取仓库上下文并产出四维报告。";
     $("drawer-github-link").href = safeUrl(repo.url || `https://github.com/${repo.full_name}`);
 
     const bookmarked = state.watchlistByRepo.has(repo.full_name.toLowerCase());
-    $("drawer-bookmark-btn").textContent = bookmarked ? "已在精读库" : "+ 加入精读库";
+    $("drawer-bookmark-btn").textContent = bookmarked ? "已在精读库" : "加入精读库";
 
     const analysis = repo.analysis;
     const modeTag = $("analysis-mode-tag");
     const box = $("analysis-content");
+    $("drawer-reanalyze-btn").textContent = analysis && analysis.what_it_does ? "重新拆解" : "生成架构拆解";
+
     if (!analysis || !analysis.what_it_does) {
-      modeTag.textContent = "UNANALYZED";
-      box.innerHTML = `
-        <div class="analysis-spec">
-          <div class="empty-state">
-            <div>暂无缓存报告，点击上方「运行 SSE 架构拆解」立即分析。</div>
-          </div>
-        </div>
-      `;
+      modeTag.textContent = "尚未分析";
+      box.innerHTML = `<p class="dim-text">暂无缓存报告，点击上方「生成架构拆解」开始实时分析。</p>`;
       return;
     }
 
-    modeTag.textContent = analysis.mode === "llm" ? `LLM · ${analysis.model || "AI"}` : "RULE ENGINE";
+    modeTag.textContent = analysis.mode === "llm" ? `大模型 · ${analysis.model || "LLM"}` : "规则结构引擎";
     const entries = Array.isArray(analysis.entry_points) ? analysis.entry_points : [];
     const stack = Array.isArray(analysis.tech_stack) ? analysis.tech_stack : [];
     box.innerHTML = `
-      <div class="analysis-spec">
-        <div class="dim-card">
-          <div class="dim-label">01 · 核心定位 (What It Does)</div>
+      <div class="analysis-list">
+        <div class="dim-block">
+          <h4>核心定位</h4>
           <p class="dim-text">${esc(analysis.what_it_does)}</p>
         </div>
-        <div class="dim-card">
-          <div class="dim-label">02 · 系统架构与模块边界 (Architecture)</div>
+        <div class="dim-block">
+          <h4>系统架构与模块边界</h4>
           <p class="dim-text">${esc(analysis.architecture)}</p>
         </div>
-        <div class="dim-card">
-          <div class="dim-label">03 · 技术选型与 Tradeoffs</div>
+        <div class="dim-block">
+          <h4>技术选型取舍</h4>
           <p class="dim-text">${esc(analysis.tradeoffs)}</p>
         </div>
-        <div class="dim-card">
-          <div class="dim-label">04 · 二开与 PR 切入点</div>
+        <div class="dim-block">
+          <h4>二开与贡献切入点</h4>
           <ul class="dim-list">
             ${entries.map((item) => `<li>${esc(item)}</li>`).join("")}
           </ul>
-          <div class="stack-row">
-            ${stack.map((t) => `<span class="tag-rect mono">${esc(t)}</span>`).join("")}
-          </div>
+          ${stack.length ? `<div class="stack-line">技术栈：${esc(stack.join(" · "))}</div>` : ""}
         </div>
       </div>
     `;
@@ -446,10 +422,10 @@
   async function triggerAnalysisJob(fullName) {
     closeSseStream();
     $("sse-box").classList.remove("hidden");
-    $("sse-status-text").textContent = "队列初始化...";
+    $("sse-status-text").textContent = "正在创建分析任务...";
     $("sse-percent").textContent = "5%";
     $("sse-progress-bar").style.width = "5%";
-    $("sse-step-msg").textContent = "POST /api/repos/analyze";
+    $("sse-step-msg").textContent = "已入队";
     $("drawer-reanalyze-btn").disabled = true;
 
     try {
@@ -460,7 +436,7 @@
       const job = res.job;
       subscribeToJobEvents(job.id, fullName);
     } catch (err) {
-      $("sse-status-text").textContent = "触发失败";
+      $("sse-status-text").textContent = "分析触发失败";
       $("sse-step-msg").textContent = err.message;
       $("drawer-reanalyze-btn").disabled = false;
     }
@@ -474,7 +450,7 @@
 
     const map = {
       queued: "排队中",
-      running: "SSE 拆解中",
+      running: "正在拆解",
       completed: "拆解完成",
       failed: "拆解失败",
       not_found: "任务未找到",
@@ -489,12 +465,12 @@
         api(`/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`)
           .then((fresh) => {
             state.activeRepo = fresh;
-            renderDrawerHeaderAndAnalysis();
+            renderInspectorHeaderAndAnalysis();
           })
           .catch(() => {
             if (evt.result) {
               state.activeRepo.analysis = evt.result;
-              renderDrawerHeaderAndAnalysis();
+              renderInspectorHeaderAndAnalysis();
             }
           });
       }
@@ -543,7 +519,7 @@
     $("drawer-reanalyze-btn").disabled = false;
   }
 
-  async function renderDrawerNotesSection() {
+  async function renderInspectorNotes() {
     const body = $("notes-body");
     const statusSel = $("drawer-watch-status");
     if (!state.activeRepo) return;
@@ -551,11 +527,9 @@
     if (!state.user) {
       statusSel.classList.add("hidden");
       body.innerHTML = `
-        <div class="empty-panel">
-          <div class="empty-state">
-            <div>登录后可将仓库加入精读库，并保存 Markdown 源码笔记。</div>
-            <button class="btn btn-primary btn-sm" id="drawer-login-cta" type="button">登录 / 注册</button>
-          </div>
+        <p class="dim-text">登录后可将仓库加入精读库，并持久化保存源码学习笔记。</p>
+        <div>
+          <button class="btn btn-secondary btn-sm" id="drawer-login-cta" type="button">登录 / 注册</button>
         </div>
       `;
       $("drawer-login-cta").addEventListener("click", () => openAuthModal("login"));
@@ -566,11 +540,9 @@
     if (!item) {
       statusSel.classList.add("hidden");
       body.innerHTML = `
-        <div class="empty-panel">
-          <div class="empty-state">
-            <div>当前仓库尚未加入精读库。</div>
-            <button class="btn btn-secondary btn-sm" id="drawer-add-watch-cta" type="button">+ 加入精读库</button>
-          </div>
+        <p class="dim-text">当前仓库尚未加入你的精读库。</p>
+        <div>
+          <button class="btn btn-secondary btn-sm" id="drawer-add-watch-cta" type="button">加入精读库以记笔记</button>
         </div>
       `;
       $("drawer-add-watch-cta").addEventListener("click", () => handleBookmark(state.activeRepo.full_name));
@@ -598,11 +570,11 @@
       const notes = res.items || [];
       body.innerHTML = `
         <form id="note-form" class="note-form">
-          <input id="note-title-input" class="input" type="text" placeholder="笔记标题（如：事件循环与模块解耦）" maxlength="120" />
-          <textarea id="note-content-input" class="textarea" placeholder="记录源码入口、核心调用链或二次开发思路..." required></textarea>
-          <div class="drawer-toolbar">
+          <input id="note-title-input" class="input" type="text" placeholder="笔记标题（如：事件循环与调度设计）" maxlength="120" />
+          <textarea id="note-content-input" class="textarea" placeholder="记录源码入口、核心调用链或二次开发切入点..." required></textarea>
+          <div class="note-actions">
             <button class="btn btn-primary btn-sm" type="submit" id="note-save-btn">保存笔记</button>
-            <button class="btn btn-secondary btn-sm hidden" type="button" id="note-cancel-edit">取消编辑</button>
+            <button class="btn btn-secondary btn-sm hidden" type="button" id="note-cancel-edit">取消</button>
           </div>
         </form>
         ${notes.length ? `
@@ -611,16 +583,16 @@
               <div class="note-card" data-note-id="${esc(n.id)}">
                 <div class="note-head">
                   <strong>${esc(n.title)}</strong>
-                  <div class="drawer-toolbar">
-                    <button class="btn btn-secondary btn-sm js-edit-note" type="button" data-id="${esc(n.id)}">编辑</button>
-                    <button class="btn btn-danger btn-sm js-del-note" type="button" data-id="${esc(n.id)}">删除</button>
+                  <div class="note-actions">
+                    <button class="text-btn js-edit-note" type="button" data-id="${esc(n.id)}">编辑</button>
+                    <button class="text-btn js-del-note" type="button" data-id="${esc(n.id)}">删除</button>
                   </div>
                 </div>
                 <pre class="note-body">${esc(n.content_md)}</pre>
               </div>
             `).join("")}
           </div>
-        ` : `<div id="note-list" class="workspace-meta">暂无笔记。</div>`}
+        ` : `<div id="note-list" class="meta-muted">还没有记录笔记。</div>`}
       `;
 
       $("note-form").addEventListener("submit", async (e) => {
@@ -644,7 +616,7 @@
           }
           state.editingNoteId = null;
           await refreshSessionAndWatchlist();
-          renderDrawerNotesSection();
+          renderInspectorNotes();
         } catch (err) {
           showToast(err.message);
         }
@@ -677,7 +649,7 @@
           try {
             await api(`/api/notes/${id}`, { method: "DELETE" });
             await refreshSessionAndWatchlist();
-            renderDrawerNotesSection();
+            renderInspectorNotes();
             showToast("已删除笔记");
           } catch (err) {
             showToast(err.message);
@@ -694,13 +666,11 @@
     const statsEl = $("watchlist-stats");
 
     if (!state.user) {
-      statsEl.innerHTML = "";
+      statsEl.textContent = "按用户隔离的个人精读清单";
       container.innerHTML = `
-        <div class="empty-panel">
-          <div class="empty-state">
-            <div>登录后管理个人精读库与源码笔记</div>
-            <button class="btn btn-primary btn-sm" id="wl-login-btn" type="button">登录 / 注册</button>
-          </div>
+        <div class="empty-state-box">
+          <div>登录后管理个人精读进度与源码笔记。</div>
+          <button class="btn btn-primary btn-sm" id="wl-login-btn" type="button">登录 / 注册</button>
         </div>
       `;
       $("wl-login-btn").addEventListener("click", () => openAuthModal("login"));
@@ -711,19 +681,13 @@
     state.watchlist.forEach((item) => {
       if (item.study_status in counts) counts[item.study_status] += 1;
     });
-    statsEl.innerHTML = `
-      <span class="stat-pill">待精读 <strong>${counts.todo}</strong></span>
-      <span class="stat-pill">精读中 <strong>${counts.reading}</strong></span>
-      <span class="stat-pill">已吃透 <strong>${counts.mastered}</strong></span>
-    `;
+    statsEl.textContent = `共 ${state.watchlist.length} 项 · 待精读 ${counts.todo} · 精读中 ${counts.reading} · 已吃透 ${counts.mastered}`;
 
     if (!state.watchlist.length) {
       container.innerHTML = `
-        <div class="empty-panel">
-          <div class="empty-state">
-            <div>精读库暂无记录，前往趋势雷达收藏仓库。</div>
-            <button class="btn btn-secondary btn-sm" id="back-radar-btn" type="button">返回趋势雷达</button>
-          </div>
+        <div class="empty-state-box">
+          <div>精读库为空，回到趋势榜单挑一个仓库开始分析。</div>
+          <button class="btn btn-secondary btn-sm" id="back-radar-btn" type="button">浏览趋势榜单</button>
         </div>
       `;
       $("back-radar-btn").addEventListener("click", () => setView("radar"));
@@ -731,31 +695,23 @@
     }
 
     container.innerHTML = `
-      <div class="feed-frame">
-        ${state.watchlist.map((item, idx) => `
-          <div class="repo-row" data-item-id="${esc(item.id)}">
-            <div class="repo-row-left">
-              <span class="rank-num">${String(idx + 1).padStart(2, "0")}</span>
-              <div class="repo-main">
-                <div class="repo-head-line">
-                  <a class="repo-link" href="${esc(safeUrl(item.url))}" target="_blank" rel="noopener noreferrer">${repoTitleParts(item.full_name)}</a>
-                  <span class="tag-rect">${esc(item.category || "Open Source")}</span>
-                </div>
-                <p class="repo-desc">${esc(item.description || "")}</p>
-                <div class="repo-meta">
-                  <span class="meta-item">${langDotHtml(item.language)}${esc(item.language || "Multi")}</span>
-                  <span class="meta-item">${STAR_SVG} ${esc(formatStars(item.stars))}</span>
-                  <span class="meta-item">${esc(item.notes_count || 0)} 条笔记</span>
-                </div>
+      <div class="directory-index">
+        ${state.watchlist.map((item) => `
+          <div class="watchlist-row-wrap" data-item-id="${esc(item.id)}">
+            <div class="watchlist-info">
+              <div class="row-name">
+                <a class="text-link" href="${esc(safeUrl(item.url))}" target="_blank" rel="noopener noreferrer">${esc(item.full_name)}</a>
               </div>
+              <p class="row-desc">${esc(item.description || "")}</p>
+              <div class="row-meta">${esc(item.category || "Open Source")} · ${esc(item.language || "Multi")} · ${esc(formatStars(item.stars))} stars · ${esc(item.notes_count || 0)} 条笔记</div>
             </div>
-            <div class="repo-row-actions">
+            <div class="watchlist-controls">
               <select class="select select-sm js-wl-status" data-id="${esc(item.id)}" aria-label="精读状态">
                 <option value="todo" ${item.study_status === "todo" ? "selected" : ""}>待精读</option>
                 <option value="reading" ${item.study_status === "reading" ? "selected" : ""}>精读中</option>
                 <option value="mastered" ${item.study_status === "mastered" ? "selected" : ""}>已吃透</option>
               </select>
-              <button class="btn btn-secondary btn-sm js-wl-open" data-repo="${esc(item.full_name)}" type="button">拆解与笔记</button>
+              <button class="btn btn-secondary btn-sm js-wl-open" data-repo="${esc(item.full_name)}" type="button">在工作台查看</button>
               <button class="btn btn-danger btn-sm js-wl-del" data-id="${esc(item.id)}" type="button">移除</button>
             </div>
           </div>
@@ -784,7 +740,8 @@
       btn.addEventListener("click", () => {
         const fullName = btn.getAttribute("data-repo");
         const repoObj = state.repos.find((r) => r.full_name === fullName) || { full_name: fullName };
-        openRepoDrawer(repoObj, false);
+        setView("radar");
+        selectRepository(repoObj, false, true);
       });
     });
 
@@ -796,6 +753,10 @@
           await refreshSessionAndWatchlist();
           renderWatchlist();
           renderRepos();
+          if (state.activeRepo) {
+            renderInspectorHeaderAndAnalysis();
+            renderInspectorNotes();
+          }
           showToast("已从精读库移除");
         } catch (err) {
           showToast(err.message);
@@ -822,7 +783,7 @@
     const isReg = mode === "register";
     $("auth-modal-title").textContent = isReg ? "注册 TrendLens 账号" : "登录 TrendLens";
     $("auth-email-field").classList.toggle("hidden", !isReg);
-    $("auth-submit-btn").textContent = isReg ? "注册并登录" : "登录";
+    $("auth-submit-btn").textContent = isReg ? "注册并登录" : "确认登录";
     $("auth-password").setAttribute("autocomplete", isReg ? "new-password" : "current-password");
     document.querySelectorAll(".auth-tab").forEach((tab) => {
       tab.classList.toggle("active", tab.getAttribute("data-auth-mode") === mode);
@@ -832,11 +793,14 @@
   function bindEvents() {
     $("theme-toggle").addEventListener("click", () => {
       const current = document.documentElement.getAttribute("data-theme");
-      applyTheme(current === "light" ? "dark" : "light");
+      applyTheme(current === "dark" ? "light" : "dark");
     });
 
     $("nav-radar").addEventListener("click", () => setView("radar"));
     $("nav-watchlist").addEventListener("click", () => setView("watchlist"));
+    $("mobile-back-btn").addEventListener("click", () => {
+      $("radar-directory").classList.remove("mobile-detail-open");
+    });
 
     let searchTimer = null;
     $("search-input").addEventListener("input", () => {
@@ -857,7 +821,7 @@
           }),
         });
         await loadTrending(false);
-        showToast(`同步完成：${res.synced} 个仓库 (${res.source})`);
+        showToast(`已同步 ${res.synced} 个仓库`);
       } catch (err) {
         showToast(err.message);
       } finally {
@@ -879,11 +843,10 @@
         return;
       }
       const fullName = `${parts[0]}/${parts[1]}`;
-      await openRepoDrawer({ full_name: fullName }, true);
+      setView("radar");
+      await selectRepository({ full_name: fullName }, true, true);
     });
 
-    $("close-drawer-btn").addEventListener("click", closeDrawer);
-    $("drawer-backdrop").addEventListener("click", closeDrawer);
     $("drawer-reanalyze-btn").addEventListener("click", () => {
       if (state.activeRepo) triggerAnalysisJob(state.activeRepo.full_name);
     });
@@ -915,8 +878,8 @@
         closeAuthModal();
         renderRepos();
         if (state.activeRepo) {
-          renderDrawerHeaderAndAnalysis();
-          renderDrawerNotesSection();
+          renderInspectorHeaderAndAnalysis();
+          renderInspectorNotes();
         }
         if (state.view === "watchlist") renderWatchlist();
         showToast(`已登录 @${res.user.username}`);
@@ -933,7 +896,7 @@
   }
 
   async function init() {
-    applyTheme(localStorage.getItem(THEME_KEY) || "dark");
+    applyTheme(localStorage.getItem(THEME_KEY) || "light");
     bindEvents();
     await Promise.all([loadHealth(), refreshSessionAndWatchlist()]);
     await loadTrending(false);
