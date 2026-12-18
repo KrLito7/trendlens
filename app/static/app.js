@@ -2,6 +2,22 @@
   const TOKEN_KEY = "trendlens_token";
   const THEME_KEY = "trendlens_theme";
 
+  const LANG_COLORS = {
+    Python: "#3572A5",
+    TypeScript: "#3178c6",
+    JavaScript: "#f1e05a",
+    "C++": "#f34b7d",
+    C: "#555555",
+    Rust: "#dea584",
+    Go: "#00ADD8",
+    Java: "#b07219",
+    Shell: "#89e051",
+  };
+
+  const SUN_SVG = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>`;
+  const MOON_SVG = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>`;
+  const STAR_SVG = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`;
+
   const state = {
     view: "radar",
     token: localStorage.getItem(TOKEN_KEY) || "",
@@ -41,6 +57,19 @@
     return String(n);
   }
 
+  function langDotHtml(language) {
+    const color = LANG_COLORS[language] || "#8b949e";
+    return `<span class="lang-dot" style="background:${esc(color)}"></span>`;
+  }
+
+  function repoTitleParts(fullName) {
+    const idx = String(fullName || "").indexOf("/");
+    if (idx === -1) return `<span class="repo-name">${esc(fullName)}</span>`;
+    const owner = fullName.slice(0, idx);
+    const name = fullName.slice(idx + 1);
+    return `<span class="repo-owner">${esc(owner)} / </span><span class="repo-name">${esc(name)}</span>`;
+  }
+
   function showToast(message) {
     const el = $("toast");
     el.textContent = message;
@@ -53,7 +82,7 @@
     const target = theme === "light" ? "light" : "dark";
     document.documentElement.setAttribute("data-theme", target);
     localStorage.setItem(THEME_KEY, target);
-    $("theme-toggle").textContent = target === "light" ? "🌙" : "☀️";
+    $("theme-toggle").innerHTML = target === "light" ? MOON_SVG : SUN_SVG;
   }
 
   async function api(path, options = {}) {
@@ -96,11 +125,11 @@
     if (state.user) {
       slot.innerHTML = `
         <span class="mode-pill">@${esc(state.user.username)}</span>
-        <button class="btn btn-ghost btn-sm" id="logout-btn" type="button">退出</button>
+        <button class="btn btn-secondary btn-sm" id="logout-btn" type="button">退出</button>
       `;
       $("logout-btn").addEventListener("click", logout);
     } else {
-      slot.innerHTML = `<button class="btn btn-primary btn-sm" id="open-auth-btn" type="button">登录 / 注册</button>`;
+      slot.innerHTML = `<button class="btn btn-secondary btn-sm" id="open-auth-btn" type="button">登录 / 注册</button>`;
       $("open-auth-btn").addEventListener("click", () => openAuthModal("login"));
     }
   }
@@ -154,11 +183,11 @@
   async function loadHealth() {
     try {
       const h = await api("/api/health");
-      const modeText = h.demo_mode ? "Demo 离线演示" : "GitHub 实时抓取";
-      const llmText = h.llm_configured ? "LLM 已接入" : "规则引擎";
+      const modeText = h.demo_mode ? "Demo" : "Live";
+      const llmText = h.llm_configured ? "LLM" : "Rule";
       $("mode-pill").textContent = `${modeText} · ${llmText}`;
     } catch {
-      $("mode-pill").textContent = "服务已连接";
+      $("mode-pill").textContent = "Online";
     }
   }
 
@@ -173,15 +202,15 @@
     if (since) params.set("since", since);
     if (refresh) params.set("refresh", "true");
 
-    $("radar-status").textContent = "正在加载 GitHub Trending 雷达...";
+    $("radar-status").textContent = "正在加载 GitHub Trending 数据...";
     try {
       const data = await api(`/api/trending?${params.toString()}`);
       state.repos = data.items || [];
       state.categories = data.categories || {};
       renderCategoryChips();
       renderRepos();
-      const sourceLabel = data.source === "demo" ? "精选演示池" : "GitHub Trending";
-      $("radar-status").textContent = `共匹配 ${data.total} 个仓库 · 数据来源：${sourceLabel}`;
+      const sourceLabel = data.source === "demo" ? "演示样本池" : "GitHub Trending";
+      $("radar-status").textContent = `共 ${data.total} 个仓库 · 来源：${sourceLabel}`;
     } catch (err) {
       $("radar-status").textContent = `加载失败：${err.message}`;
     }
@@ -200,14 +229,14 @@
     const list = [...ordered.filter((k) => k in state.categories), ...extras];
 
     const chips = [
-      `<button class="chip ${state.categoryFilter === "" ? "active" : ""}" data-category="">全部 (${totalAll || state.repos.length})</button>`,
+      `<button class="seg-tab ${state.categoryFilter === "" ? "active" : ""}" data-category="" type="button">全部 (${totalAll || state.repos.length})</button>`,
       ...list.map((cat) => {
         const active = state.categoryFilter === cat ? "active" : "";
-        return `<button class="chip ${active}" data-category="${esc(cat)}">${esc(cat)} (${esc(state.categories[cat])})</button>`;
+        return `<button class="seg-tab ${active}" data-category="${esc(cat)}" type="button">${esc(cat)} (${esc(state.categories[cat])})</button>`;
       }),
     ];
     container.innerHTML = chips.join("");
-    container.querySelectorAll(".chip").forEach((btn) => {
+    container.querySelectorAll(".seg-tab").forEach((btn) => {
       btn.addEventListener("click", () => {
         state.categoryFilter = btn.getAttribute("data-category") || "";
         loadTrending(false);
@@ -219,9 +248,9 @@
     const grid = $("repo-grid");
     if (!state.repos.length) {
       grid.innerHTML = `
-        <div class="empty-state" style="grid-column: 1 / -1;">
+        <div class="empty-state">
           <div>当前筛选条件下暂无仓库</div>
-          <button class="btn btn-ghost btn-sm" id="reset-filters-btn" type="button">重置筛选</button>
+          <button class="btn btn-secondary btn-sm" id="reset-filters-btn" type="button">重置筛选</button>
         </div>
       `;
       $("reset-filters-btn").addEventListener("click", () => {
@@ -234,30 +263,34 @@
     }
 
     grid.innerHTML = state.repos
-      .map((repo) => {
+      .map((repo, idx) => {
+        const rank = String(idx + 1).padStart(2, "0");
         const hasAnalysis = Boolean(repo.analysis && repo.analysis.what_it_does);
         const bookmarked = state.watchlistByRepo.has(repo.full_name.toLowerCase());
         return `
-          <article class="card" data-repo="${esc(repo.full_name)}">
-            <div class="card-top">
-              <span class="badge">${esc(repo.category || "AI / Open Source")}</span>
-              ${hasAnalysis ? '<span class="badge badge-ok">已拆解</span>' : '<span class="tag">待拆解</span>'}
+          <article class="repo-row" data-repo="${esc(repo.full_name)}">
+            <div class="repo-row-left">
+              <span class="rank-num">${rank}</span>
+              <div class="repo-main">
+                <div class="repo-head-line">
+                  <a class="repo-link" href="${esc(safeUrl(repo.url))}" target="_blank" rel="noopener noreferrer">${repoTitleParts(repo.full_name)}</a>
+                  <span class="tag-rect">${esc(repo.category || "Open Source")}</span>
+                  ${hasAnalysis ? '<span class="status-inline"><span class="status-dot"></span>已拆解</span>' : ""}
+                </div>
+                <p class="repo-desc">${esc(repo.description || "暂无项目简介")}</p>
+                <div class="repo-meta">
+                  <span class="meta-item">${langDotHtml(repo.language)}${esc(repo.language || "Multi")}</span>
+                  <span class="meta-item">${STAR_SVG} ${esc(formatStars(repo.stars))}</span>
+                  ${repo.today_stars ? `<span class="meta-item mono">+${esc(repo.today_stars)} today</span>` : ""}
+                </div>
+              </div>
             </div>
-            <h3 class="repo-title">
-              <a href="${esc(safeUrl(repo.url))}" target="_blank" rel="noopener noreferrer">${esc(repo.full_name)}</a>
-            </h3>
-            <p class="repo-desc">${esc(repo.description || "暂无项目简介")}</p>
-            <div class="card-metrics">
-              <span>${esc(repo.language || "Multi")}</span>
-              <span>★ ${esc(formatStars(repo.stars))}</span>
-              ${repo.today_stars ? `<span>+${esc(repo.today_stars)} today</span>` : ""}
-            </div>
-            <div class="card-actions">
-              <button class="btn btn-accent btn-sm js-analyze" type="button" data-repo="${esc(repo.full_name)}">
-                ${hasAnalysis ? "查看 / 重跑拆解" : "AI 架构拆解"}
+            <div class="repo-row-actions">
+              <button class="btn btn-secondary btn-sm js-analyze" type="button" data-repo="${esc(repo.full_name)}">
+                ${hasAnalysis ? "查看报告" : "架构拆解"}
               </button>
-              <button class="btn btn-ghost btn-sm js-bookmark" type="button" data-repo="${esc(repo.full_name)}">
-                ${bookmarked ? "已在精读库" : "+ 收藏精读"}
+              <button class="btn btn-secondary btn-sm js-bookmark" type="button" data-repo="${esc(repo.full_name)}">
+                ${bookmarked ? "已收藏" : "+ 收藏"}
               </button>
             </div>
           </article>
@@ -353,9 +386,9 @@
   function renderDrawerHeaderAndAnalysis() {
     const repo = state.activeRepo;
     if (!repo) return;
-    $("drawer-category").textContent = repo.category || "开源仓库";
+    $("drawer-category").textContent = repo.category || "Open Source";
     $("drawer-title").textContent = repo.full_name;
-    $("drawer-desc").textContent = repo.description || "点击下方“运行 SSE 架构拆解”拉取仓库上下文并生成结构化分析。";
+    $("drawer-desc").textContent = repo.description || "点击下方「运行 SSE 架构拆解」拉取仓库上下文并生成结构化分析。";
     const statsParts = [];
     if (repo.language) statsParts.push(repo.language);
     if (repo.stars !== undefined) statsParts.push(`★ ${formatStars(repo.stars)}`);
@@ -369,39 +402,41 @@
     const modeTag = $("analysis-mode-tag");
     const box = $("analysis-content");
     if (!analysis || !analysis.what_it_does) {
-      modeTag.textContent = "未拆解";
+      modeTag.textContent = "UNANALYZED";
       box.innerHTML = `
-        <div class="empty-state">
-          <div class="muted">暂无缓存架构报告，点击上方「运行 SSE 架构拆解」开始实时分析。</div>
+        <div class="analysis-spec">
+          <div class="empty-state">
+            <div>暂无缓存报告，点击上方「运行 SSE 架构拆解」立即分析。</div>
+          </div>
         </div>
       `;
       return;
     }
 
-    modeTag.textContent = analysis.mode === "llm" ? `LLM · ${analysis.model || "AI"}` : "规则结构引擎";
+    modeTag.textContent = analysis.mode === "llm" ? `LLM · ${analysis.model || "AI"}` : "RULE ENGINE";
     const entries = Array.isArray(analysis.entry_points) ? analysis.entry_points : [];
     const stack = Array.isArray(analysis.tech_stack) ? analysis.tech_stack : [];
     box.innerHTML = `
-      <div class="analysis-grid">
+      <div class="analysis-spec">
         <div class="dim-card">
-          <div class="dim-label">1. 核心定位 (What It Does)</div>
+          <div class="dim-label">01 · 核心定位 (What It Does)</div>
           <p class="dim-text">${esc(analysis.what_it_does)}</p>
         </div>
         <div class="dim-card">
-          <div class="dim-label">2. 系统架构与模块边界 (Architecture)</div>
+          <div class="dim-label">02 · 系统架构与模块边界 (Architecture)</div>
           <p class="dim-text">${esc(analysis.architecture)}</p>
         </div>
         <div class="dim-card">
-          <div class="dim-label">3. 技术选型与 Tradeoffs</div>
+          <div class="dim-label">03 · 技术选型与 Tradeoffs</div>
           <p class="dim-text">${esc(analysis.tradeoffs)}</p>
         </div>
         <div class="dim-card">
-          <div class="dim-label">4. 二次开发与 PR 切入点</div>
+          <div class="dim-label">04 · 二开与 PR 切入点</div>
           <ul class="dim-list">
             ${entries.map((item) => `<li>${esc(item)}</li>`).join("")}
           </ul>
           <div class="stack-row">
-            ${stack.map((t) => `<span class="tag">${esc(t)}</span>`).join("")}
+            ${stack.map((t) => `<span class="tag-rect mono">${esc(t)}</span>`).join("")}
           </div>
         </div>
       </div>
@@ -411,10 +446,10 @@
   async function triggerAnalysisJob(fullName) {
     closeSseStream();
     $("sse-box").classList.remove("hidden");
-    $("sse-status-text").textContent = "正在创建任务...";
+    $("sse-status-text").textContent = "队列初始化...";
     $("sse-percent").textContent = "5%";
     $("sse-progress-bar").style.width = "5%";
-    $("sse-step-msg").textContent = "提交仓库分析请求";
+    $("sse-step-msg").textContent = "POST /api/repos/analyze";
     $("drawer-reanalyze-btn").disabled = true;
 
     try {
@@ -439,7 +474,7 @@
 
     const map = {
       queued: "排队中",
-      running: "SSE 实时拆解中",
+      running: "SSE 拆解中",
       completed: "拆解完成",
       failed: "拆解失败",
       not_found: "任务未找到",
@@ -516,9 +551,11 @@
     if (!state.user) {
       statusSel.classList.add("hidden");
       body.innerHTML = `
-        <div class="empty-state">
-          <div class="muted">登录后可将仓库加入精读库，并持久化 Markdown 学习笔记。</div>
-          <button class="btn btn-primary btn-sm" id="drawer-login-cta" type="button">登录 / 注册</button>
+        <div class="empty-panel">
+          <div class="empty-state">
+            <div>登录后可将仓库加入精读库，并保存 Markdown 源码笔记。</div>
+            <button class="btn btn-primary btn-sm" id="drawer-login-cta" type="button">登录 / 注册</button>
+          </div>
         </div>
       `;
       $("drawer-login-cta").addEventListener("click", () => openAuthModal("login"));
@@ -529,9 +566,11 @@
     if (!item) {
       statusSel.classList.add("hidden");
       body.innerHTML = `
-        <div class="empty-state">
-          <div class="muted">当前仓库尚未加入你的精读库。</div>
-          <button class="btn btn-primary btn-sm" id="drawer-add-watch-cta" type="button">+ 加入精读库以记录笔记</button>
+        <div class="empty-panel">
+          <div class="empty-state">
+            <div>当前仓库尚未加入精读库。</div>
+            <button class="btn btn-secondary btn-sm" id="drawer-add-watch-cta" type="button">+ 加入精读库</button>
+          </div>
         </div>
       `;
       $("drawer-add-watch-cta").addEventListener("click", () => handleBookmark(state.activeRepo.full_name));
@@ -559,27 +598,29 @@
       const notes = res.items || [];
       body.innerHTML = `
         <form id="note-form" class="note-form">
-          <input id="note-title-input" class="input" type="text" placeholder="笔记标题（如：核心事件循环拆解）" maxlength="120" />
-          <textarea id="note-content-input" class="textarea" placeholder="支持 Markdown 语法记录源码入口、设计亮点或简历话术..." required></textarea>
-          <div class="drawer-actions">
+          <input id="note-title-input" class="input" type="text" placeholder="笔记标题（如：事件循环与模块解耦）" maxlength="120" />
+          <textarea id="note-content-input" class="textarea" placeholder="记录源码入口、核心调用链或二次开发思路..." required></textarea>
+          <div class="drawer-toolbar">
             <button class="btn btn-primary btn-sm" type="submit" id="note-save-btn">保存笔记</button>
-            <button class="btn btn-ghost btn-sm hidden" type="button" id="note-cancel-edit">取消编辑</button>
+            <button class="btn btn-secondary btn-sm hidden" type="button" id="note-cancel-edit">取消编辑</button>
           </div>
         </form>
-        <div class="note-list" id="note-list">
-          ${notes.length ? notes.map((n) => `
-            <div class="note-card" data-note-id="${esc(n.id)}">
-              <div class="note-head">
-                <strong>${esc(n.title)}</strong>
-                <div class="drawer-actions">
-                  <button class="btn btn-ghost btn-sm js-edit-note" type="button" data-id="${esc(n.id)}">编辑</button>
-                  <button class="btn btn-danger btn-sm js-del-note" type="button" data-id="${esc(n.id)}">删除</button>
+        ${notes.length ? `
+          <div class="note-list" id="note-list">
+            ${notes.map((n) => `
+              <div class="note-card" data-note-id="${esc(n.id)}">
+                <div class="note-head">
+                  <strong>${esc(n.title)}</strong>
+                  <div class="drawer-toolbar">
+                    <button class="btn btn-secondary btn-sm js-edit-note" type="button" data-id="${esc(n.id)}">编辑</button>
+                    <button class="btn btn-danger btn-sm js-del-note" type="button" data-id="${esc(n.id)}">删除</button>
+                  </div>
                 </div>
+                <pre class="note-body">${esc(n.content_md)}</pre>
               </div>
-              <pre class="note-body">${esc(n.content_md)}</pre>
-            </div>
-          `).join("") : `<div class="muted">还没有笔记，在上方写下第一条源码精读记录吧。</div>`}
-        </div>
+            `).join("")}
+          </div>
+        ` : `<div id="note-list" class="workspace-meta">暂无笔记。</div>`}
       `;
 
       $("note-form").addEventListener("submit", async (e) => {
@@ -655,10 +696,11 @@
     if (!state.user) {
       statsEl.innerHTML = "";
       container.innerHTML = `
-        <div class="empty-state">
-          <h3>登录后启用个人精读工作台</h3>
-          <p class="muted">你的收藏清单、学习状态和源码笔记将通过 SQLite 按用户隔离持久化保存。</p>
-          <button class="btn btn-primary" id="wl-login-btn" type="button">立即登录 / 注册</button>
+        <div class="empty-panel">
+          <div class="empty-state">
+            <div>登录后管理个人精读库与源码笔记</div>
+            <button class="btn btn-primary btn-sm" id="wl-login-btn" type="button">登录 / 注册</button>
+          </div>
         </div>
       `;
       $("wl-login-btn").addEventListener("click", () => openAuthModal("login"));
@@ -670,17 +712,18 @@
       if (item.study_status in counts) counts[item.study_status] += 1;
     });
     statsEl.innerHTML = `
-      <span class="stat-pill">待精读: <strong>${counts.todo}</strong></span>
-      <span class="stat-pill">精读中: <strong>${counts.reading}</strong></span>
-      <span class="stat-pill">已吃透: <strong>${counts.mastered}</strong></span>
+      <span class="stat-pill">待精读 <strong>${counts.todo}</strong></span>
+      <span class="stat-pill">精读中 <strong>${counts.reading}</strong></span>
+      <span class="stat-pill">已吃透 <strong>${counts.mastered}</strong></span>
     `;
 
     if (!state.watchlist.length) {
       container.innerHTML = `
-        <div class="empty-state">
-          <div>精读库还是空的</div>
-          <p class="muted">回到「AI 趋势雷达」挑选感兴趣的仓库加入收藏。</p>
-          <button class="btn btn-primary btn-sm" id="back-radar-btn" type="button">浏览趋势榜单</button>
+        <div class="empty-panel">
+          <div class="empty-state">
+            <div>精读库暂无记录，前往趋势雷达收藏仓库。</div>
+            <button class="btn btn-secondary btn-sm" id="back-radar-btn" type="button">返回趋势雷达</button>
+          </div>
         </div>
       `;
       $("back-radar-btn").addEventListener("click", () => setView("radar"));
@@ -688,26 +731,31 @@
     }
 
     container.innerHTML = `
-      <div class="watchlist-list">
-        ${state.watchlist.map((item) => `
-          <div class="watchlist-row" data-item-id="${esc(item.id)}">
-            <div class="watchlist-main">
-              <div class="card-top">
-                <span class="badge">${esc(item.category || "开源")}</span>
-                <span class="muted">${esc(item.language || "")} · ★ ${esc(formatStars(item.stars))} · ${esc(item.notes_count || 0)} 条笔记</span>
+      <div class="feed-frame">
+        ${state.watchlist.map((item, idx) => `
+          <div class="repo-row" data-item-id="${esc(item.id)}">
+            <div class="repo-row-left">
+              <span class="rank-num">${String(idx + 1).padStart(2, "0")}</span>
+              <div class="repo-main">
+                <div class="repo-head-line">
+                  <a class="repo-link" href="${esc(safeUrl(item.url))}" target="_blank" rel="noopener noreferrer">${repoTitleParts(item.full_name)}</a>
+                  <span class="tag-rect">${esc(item.category || "Open Source")}</span>
+                </div>
+                <p class="repo-desc">${esc(item.description || "")}</p>
+                <div class="repo-meta">
+                  <span class="meta-item">${langDotHtml(item.language)}${esc(item.language || "Multi")}</span>
+                  <span class="meta-item">${STAR_SVG} ${esc(formatStars(item.stars))}</span>
+                  <span class="meta-item">${esc(item.notes_count || 0)} 条笔记</span>
+                </div>
               </div>
-              <h3 class="repo-title" style="margin-top:6px;">
-                <a href="${esc(safeUrl(item.url))}" target="_blank" rel="noopener noreferrer">${esc(item.full_name)}</a>
-              </h3>
-              <p class="muted" style="margin:4px 0 0;">${esc(item.description || "")}</p>
             </div>
-            <div class="watchlist-controls">
+            <div class="repo-row-actions">
               <select class="select select-sm js-wl-status" data-id="${esc(item.id)}" aria-label="精读状态">
                 <option value="todo" ${item.study_status === "todo" ? "selected" : ""}>待精读</option>
                 <option value="reading" ${item.study_status === "reading" ? "selected" : ""}>精读中</option>
                 <option value="mastered" ${item.study_status === "mastered" ? "selected" : ""}>已吃透</option>
               </select>
-              <button class="btn btn-accent btn-sm js-wl-open" data-repo="${esc(item.full_name)}" type="button">拆解与笔记</button>
+              <button class="btn btn-secondary btn-sm js-wl-open" data-repo="${esc(item.full_name)}" type="button">拆解与笔记</button>
               <button class="btn btn-danger btn-sm js-wl-del" data-id="${esc(item.id)}" type="button">移除</button>
             </div>
           </div>
@@ -774,7 +822,7 @@
     const isReg = mode === "register";
     $("auth-modal-title").textContent = isReg ? "注册 TrendLens 账号" : "登录 TrendLens";
     $("auth-email-field").classList.toggle("hidden", !isReg);
-    $("auth-submit-btn").textContent = isReg ? "注册并登录" : "立即登录";
+    $("auth-submit-btn").textContent = isReg ? "注册并登录" : "登录";
     $("auth-password").setAttribute("autocomplete", isReg ? "new-password" : "current-password");
     document.querySelectorAll(".auth-tab").forEach((tab) => {
       tab.classList.toggle("active", tab.getAttribute("data-auth-mode") === mode);
@@ -866,9 +914,12 @@
         await refreshSessionAndWatchlist();
         closeAuthModal();
         renderRepos();
-        if (state.activeRepo) renderDrawerNotesSection();
+        if (state.activeRepo) {
+          renderDrawerHeaderAndAnalysis();
+          renderDrawerNotesSection();
+        }
         if (state.view === "watchlist") renderWatchlist();
-        showToast(`欢迎，@${res.user.username}`);
+        showToast(`已登录 @${res.user.username}`);
         if (state.pendingBookmarkRepo) {
           const target = state.pendingBookmarkRepo;
           state.pendingBookmarkRepo = null;
