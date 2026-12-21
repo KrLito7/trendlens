@@ -33,22 +33,22 @@
 
 ---
 
-## 界面演进：去 AI 模板化重构
+## 界面演进：从 AI 模板到精工控制台
 
-初版界面使用了常见的紫蓝渐变按钮、背景光晕和圆角卡片墙；随后结合 [`taste-skill` (`design-taste-frontend` 2.6)](https://github.com/Leonxlnx/taste-skill) 重构为 **`switchboard` + `directory` 主从双栏工作台**（离线内置 `Figtree` 字体，暖纸面与炭灰双主题切换，通过 `look.mjs` 5 个视口对比度与触控区域审计、`findings: []` 零问题）：
+初版界面使用了常见的紫蓝渐变按钮、背景光晕和圆角卡片墙；随后结合 [`taste-skill` (`design-taste-frontend` 2.6)](https://github.com/Leonxlnx/taste-skill) 与无头浏览器审计，重构为 **高密度主从控制台**（顶部方向聚类与语言占比分布条、GitHub Linguist 语言色点、今日 Star 动量微条、左右等高独立滚动双栏 + 预置四维简报与 README 结构预览，并支持深浅双主题与移动端单列切换，通过 `look.mjs` 5 视口 `findings: []` 零问题验收）：
 
 <table>
   <tr>
     <th width="50%">重构前：常见 AI 卡片模板风</th>
-    <th width="50%">重构后：Switchboard + Directory 工作台</th>
+    <th width="50%">重构后：精工双栏雷达控制台</th>
   </tr>
   <tr>
     <td><img src="docs/preview-before-ai.png" alt="Before UI: AI gradient cards" /></td>
-    <td><img src="docs/preview-light.png" alt="After UI: Switchboard & Directory master-detail workbench" /></td>
+    <td><img src="docs/preview-dark.png" alt="After UI: Linear-inspired master-detail radar console" /></td>
   </tr>
   <tr>
     <td colspan="2" align="center">
-      <sub>桌面端左列表 / 右常驻详情 + 内联 SSE 进度；390px / 320px 移动端自动切换列表与返回详情视图，横向零溢出。</sub>
+      <sub>顶部趋势分布条 + 左栏动量榜单 + 右栏预置四维简报、README 摘要与内联 SSE 进度；390px / 320px 移动端自动切换列表与详情视图，横向零溢出。</sub>
     </td>
   </tr>
 </table>

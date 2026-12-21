@@ -15,7 +15,8 @@ from app.api import auth, jobs, repos, trending, watchlist
 from app.core.config import Settings, get_settings
 from app.db.database import init_db
 from app.db.repository import Repository
-from app.services.github_sync import fetch_trending
+from app.services.analyzer import rule_based_analysis
+from app.services.github_sync import DEMO_REPOS, fetch_trending
 from app.services.job_runner import JobRunner
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -33,7 +34,26 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             items, source = fetch_trending(app_instance.state.settings)
             if items:
                 app_instance.state.repo.upsert_repos(items)
+                demo_trees = {d["full_name"]: d.get("tree", []) for d in DEMO_REPOS}
+                for item in items[:2]:
+                    ctx = {**item, "tree": item.get("tree") or demo_trees.get(item["full_name"], [])}
+                    app_instance.state.repo.save_repo_analysis(
+                        item["full_name"],
+                        item.get("readme_excerpt", ""),
+                        rule_based_analysis(ctx),
+                    )
             app_instance.state.last_sync_source = source
+        else:
+            top = app_instance.state.repo.list_repos(limit=1)["items"]
+            if top and not top[0].get("analysis") and top[0].get("readme_excerpt"):
+                demo_trees = {d["full_name"]: d.get("tree", []) for d in DEMO_REPOS}
+                first = top[0]
+                ctx = {**first, "tree": demo_trees.get(first["full_name"], [])}
+                app_instance.state.repo.save_repo_analysis(
+                    first["full_name"],
+                    first.get("readme_excerpt", ""),
+                    rule_based_analysis(ctx),
+                )
         yield
 
     application = FastAPI(
