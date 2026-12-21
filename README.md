@@ -135,20 +135,21 @@ uvicorn app.main:app --reload --port 8000
 
 ---
 
-## Docker 与 Hugging Face Spaces 在线部署
+## Docker 与云平台部署（Render / 本地 Compose）
 
 ```bash
 # 本地容器启动模板（映射 8000 端口并持久化 SQLite 至命名卷 trendlens_data）
 TRENDLENS_SECRET_KEY="replace-with-strong-secret" docker compose up -d --build
 ```
 
-### 一键同步到 Hugging Face Spaces（Docker SDK，默认 7860 端口）
+### Render 免费全栈部署（Blueprint：[render.yaml](render.yaml)）
 
-[Dockerfile](Dockerfile) 已适配非 root `UID 1000` 权限与 `${PORT:-7860}` 动态端口；可通过配套脚本直接将运行文件与 [Space 清单](deploy/huggingface/README.md) 同步到 Hugging Face Docker Space：
+仓库根目录已配置 [render.yaml](render.yaml)（Free Plan + Docker Runtime + `/api/health` 健康检查 + 自动生成 `TRENDLENS_SECRET_KEY`）：
+1. 在 [Render Dashboard](https://dashboard.render.com/) 使用 GitHub 授权登录；
+2. 选择 **New → Blueprint**（或 Web Service）并导入 `KrLito7/trendlens`；
+3. 按需在 Environment 中补充可选的 `OPENAI_API_KEY` / `GITHUB_TOKEN` 即可上线公网访问（注：Free 套餐闲置 15 分钟会自动休眠，冷启动唤醒约 50 秒）。
 
-```powershell
-.\deploy\huggingface\sync_space.ps1 -SpaceRepo "https://huggingface.co/spaces/<你的用户名>/trendlens"
-```
+> 另附 [deploy/huggingface/](deploy/huggingface/README.md) 适配清单（含 `UID 1000` 与 `${PORT}` 兼容，适合付费计算版 Hugging Face Space 或任意自定义 Docker 宿主）。
 
 - **已实测通过**：
   - `pytest -v` **14/14 全部通过**（含 `POST /api/repos/analyze` + SSE 流式完成、OpenAI 兼容接口 Mock、HTML 解析与跨用户越权隔离 `404` 检查），GitHub Actions CI（Python 3.11 / 3.13）通过。
