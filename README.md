@@ -4,15 +4,16 @@
 
 *Turn daily GitHub Trending repositories into structured 4-dimension architecture briefs, live SSE job streams, and user-isolated Markdown study notes.*
 
-[![Live Demo](https://img.shields.io/badge/Live%20Demo-GitHub%20Pages-0969da)](https://krlito7.github.io/trendlens/)
+[![Live Full-Stack](https://img.shields.io/badge/Full--Stack-Render%20Live-46e3b7?logo=render&logoColor=000)](https://trendlens-i0qb.onrender.com/)
+[![Live Demo](https://img.shields.io/badge/Static%20Demo-GitHub%20Pages-0969da)](https://krlito7.github.io/trendlens/)
 [![HF Space](https://img.shields.io/badge/HF%20Space-TrendLens-ffd21e?logo=huggingface&logoColor=000)](https://huggingface.co/spaces/Kirito0918/trendlens)
 [![CI](https://github.com/KrLito7/trendlens/actions/workflows/ci.yml/badge.svg)](https://github.com/KrLito7/trendlens/actions/workflows/ci.yml)
 ![Python 3.11 / 3.13](https://img.shields.io/badge/Python-3.11%20%7C%203.13-2f81f7)
 ![FastAPI + SQLite](https://img.shields.io/badge/Stack-FastAPI%20%2B%20SQLite%20%2B%20SSE-1d6b4e)
 [![License: MIT](https://img.shields.io/badge/License-MIT-585752)](LICENSE)
 
-> **在线交互体验（零冷启动）**：[**GitHub Pages Live Demo →**](https://krlito7.github.io/trendlens/) ｜ [**Hugging Face Space →**](https://huggingface.co/spaces/Kirito0918/trendlens)
-> <sub>公网入口为 `tools/build_static.py` 构建的零后端静态交互模式：预置榜单与四维简报、支持浏览器直连 GitHub API 实时解析任意 <code>owner/repo</code>、本地 <code>localStorage</code> 精读库/笔记与深浅主题切换；完整 <code>FastAPI + SQLite + SSE + 多用户鉴权</code> 全栈模式请本地运行或部署容器。</sub>
+> **公网在线入口**：[**Render 全栈完整版（实时抓榜 + SSE + 登录笔记）→**](https://trendlens-i0qb.onrender.com/) ｜ [**GitHub Pages 零冷启动体验 →**](https://krlito7.github.io/trendlens/) ｜ [**Hugging Face Space →**](https://huggingface.co/spaces/Kirito0918/trendlens)
+> <sub>**双栈部署互补**：Render 入口由本仓 [`Dockerfile`](Dockerfile) 直接构建运行完整后端（实测实时抓取 GitHub Trending、SSE 异步拆解与用户笔记；Free 档闲置 15 分钟休眠、唤醒约 50s）。GitHub Pages / HF Space 为 `tools/build_static.py` 导出的零冷启动静态交互版（浏览器直连 GitHub API + `localStorage` 持久化）。</sub>
 
 <p align="center">
   <picture>
@@ -143,29 +144,35 @@ uvicorn app.main:app --reload --port 8000
 
 ---
 
-## 在线体验与部署（GitHub Pages / HF Space / Docker）
+## 在线体验与部署（Render / GitHub Pages / HF Space / Docker）
 
-### 在线静态交互版（已上线，零冷启动）
+### 公网全栈容器版（Render，已上线）
+
+- **在线地址**：[`https://trendlens-i0qb.onrender.com/`](https://trendlens-i0qb.onrender.com/)（基于仓库根目录 [`Dockerfile`](Dockerfile) 构建的 Docker Web Service，Free 档）
+- **实测表现**：`GET /api/health` 返回 `{"status":"ok","version":"0.1.0","demo_mode":false,"llm_configured":false,"repos":16}`，首次启动即自动抓取当日 GitHub Trending 榜单并启用完整 SSE 拆解与注册/笔记链路。
+- **使用说明**：Free 档闲置 15 分钟休眠（唤醒冷启动约 50 秒），无免费持久卷时容器重启会重置 SQLite 数据；快速展示建议同时配合下方的零冷启动静态版。
+
+### 在线静态交互版（GitHub Pages & Hugging Face Space，零冷启动）
 
 - **GitHub Pages**：[`https://krlito7.github.io/trendlens/`](https://krlito7.github.io/trendlens/)（由 [`.github/workflows/pages.yml`](.github/workflows/pages.yml) 在每次推送后运行 `python tools/build_static.py --out dist` 自动部署）
 - **Hugging Face Static Space**：[`https://huggingface.co/spaces/Kirito0918/trendlens`](https://huggingface.co/spaces/Kirito0918/trendlens)（可通过 [`deploy/huggingface/sync_space.ps1`](deploy/huggingface/sync_space.ps1) 生成并上传静态 Space 包）
-- **能力边界**：静态版预置精选 AI 仓库四维简报、方向筛选与深浅主题切换，支持在浏览器端直连 GitHub 公开 API 实时拆解任意 `owner/repo` 并通过 `localStorage` 保存精读库与笔记；不依赖后端，无需冷启动或绑卡。
+- **能力边界**：静态版预置精选 AI 仓库四维简报、方向筛选与深浅主题切换，支持在浏览器端直连 GitHub 公开 API 实时拆解任意 `owner/repo` 并通过 `localStorage` 保存精读库与笔记；不依赖后端，零冷启动。
 
-### 本地容器与全栈云部署模板（FastAPI + SQLite + SSE）
+### 本地容器与云平台部署模板（FastAPI + SQLite + SSE）
 
 ```bash
 # 本地容器启动模板（映射 8000 端口并持久化 SQLite 至命名卷 trendlens_data）
 TRENDLENS_SECRET_KEY="replace-with-strong-secret" docker compose up -d --build
 ```
 
-- **Render Blueprint（[`render.yaml`](render.yaml)）**：已配置 Docker Runtime、`/api/health` 健康检查与自动密钥生成，可直接导入 Render Dashboard（注：Render Free 需完成账户支付方式校验，闲置 15 分钟休眠）。
-- **Docker 版 Space 清单（[`deploy/huggingface/README.md`](deploy/huggingface/README.md)）**：兼容 `UID 1000` 与 `${PORT}`，可用于有计算配额的 Docker Host / Space（当前 HF 免费个人账户仅开放 Static Space，全栈后端请本地运行或自选宿主）。
+- **Render Blueprint / Web Service**：仓库根目录提供 [`render.yaml`](render.yaml) 模板，亦可在 Render Dashboard 通过 `New → Web Service` 选择 Docker Runtime 部署。
+- **Docker 版 Space 清单（[`deploy/huggingface/README.md`](deploy/huggingface/README.md)）**：兼容 `UID 1000` 与 `${PORT}`，可用于有计算配额的 Docker Host / Space（当前 HF 免费个人账户仅开放 Static Space）。
 
 - **已实测通过**：
   - `pytest -v` **14/14 全部通过**（含 `POST /api/repos/analyze` + SSE 流式完成、OpenAI 兼容接口 Mock、HTML 解析与跨用户越权隔离 `404` 检查），GitHub Actions CI（Python 3.11 / 3.13）通过。
-  - 无头 Edge 实测深浅双主题、注册登录、内联 SSE 拆解、收藏笔记保存、静态产物 `dist/` 与桌面/移动端零横向溢出；通过 `design-taste-frontend` `look.mjs` 5 视口审计（`1440×900` / `1024×768` / `768×1024` / `390×844` / `320×720`，`findings: []`）。
-  - 公网访问实测通过：`https://krlito7.github.io/trendlens/` 与 `https://huggingface.co/spaces/Kirito0918/trendlens` 均返回 HTTP `200` 并正常渲染完整交互工作台。
-- **未在本地容器实跑**：[Dockerfile](Dockerfile) 与 [docker-compose.yml](docker-compose.yml) 为已校验配置模板，尚待本机完成 Docker Desktop 安装后实测镜像构建与启动。
+  - [`Dockerfile`](Dockerfile) 已在 Render 云端实际完成镜像构建与部署运行，公网访问 `https://trendlens-i0qb.onrender.com/` 与 `/api/health` 均返回 HTTP `200`。
+  - 无头 Edge 实测深浅双主题、注册登录、内联 SSE 拆解、收藏笔记保存、静态产物 `dist/` 与桌面/移动端零横向溢出；通过 `design-taste-frontend` `look.mjs` 5 视口审计（`1440×900` / `1024×768` / `768×1024` / `390×844` / `320×720`，`findings: []`）；GitHub Pages 与 HF Static Space 公网访问均返回 HTTP `200`。
+- **尚未在本机容器实跑**：本机已安装 Docker Desktop 4.103.0，但尚未完成 Windows WSL2 内核启用/更新，故本地 `docker compose up -d --build` 尚待 WSL2 就绪后补测（生产同源 [`Dockerfile`](Dockerfile) 已在 Render 云端构建通过）。
 
 ## 测试
 
