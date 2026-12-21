@@ -1,6 +1,7 @@
 (() => {
   const TOKEN_KEY = "trendlens_token";
   const THEME_KEY = "trendlens_theme";
+  const demoBridge = window.TRENDLENS_DEMO_BRIDGE || null;
 
   const LANG_COLORS = {
     Python: "#3572A5",
@@ -97,6 +98,9 @@
   }
 
   async function api(path, options = {}) {
+    if (demoBridge) {
+      return await demoBridge.request(path, options);
+    }
     const headers = { ...(options.headers || {}) };
     if (state.token) {
       headers.Authorization = `Bearer ${state.token}`;
@@ -133,6 +137,10 @@
 
   function renderAuthSlot() {
     const slot = $("auth-slot");
+    if (demoBridge) {
+      slot.innerHTML = `<a class="btn btn-secondary btn-sm" href="https://github.com/KrLito7/trendlens" target="_blank" rel="noopener noreferrer">完整源码 GitHub ↗</a>`;
+      return;
+    }
     if (state.user) {
       slot.innerHTML = `
         <span class="status-chip">@${esc(state.user.username)}</span>
@@ -168,6 +176,17 @@
   }
 
   async function refreshSessionAndWatchlist() {
+    if (demoBridge) {
+      state.user = demoBridge.getUser();
+      const wl = await api("/api/watchlist");
+      state.watchlist = wl.items || [];
+      state.watchlistByRepo = new Map(
+        state.watchlist.map((item) => [item.full_name.toLowerCase(), item])
+      );
+      renderAuthSlot();
+      updateWatchlistCount();
+      return;
+    }
     if (!state.token) {
       state.user = null;
       state.watchlist = [];
@@ -196,6 +215,10 @@
   }
 
   async function loadHealth() {
+    if (demoBridge) {
+      $("mode-text").textContent = "静态交互预览 · 本地存储";
+      return;
+    }
     try {
       const h = await api("/api/health");
       const modeText = h.demo_mode ? "演示样本" : "实时抓取";
@@ -210,7 +233,11 @@
     state._lastSource = source;
     const allTotal = Object.values(state.categories).reduce((a, b) => a + Number(b || 0), 0) || state.repos.length;
     $("tele-repo-total").textContent = `${state.repos.length} / ${allTotal} 个仓库`;
-    $("tele-source-badge").textContent = source === "demo" ? "演示样本池" : "GitHub Trending";
+    $("tele-source-badge").textContent = demoBridge
+      ? "静态预览 · 完整服务端见 GitHub"
+      : source === "demo"
+        ? "演示样本池"
+        : "GitHub Trending";
 
     // Category stacked bar (all pool counts)
     const catEntries = Object.entries(state.categories);
@@ -656,6 +683,10 @@
   }
 
   function subscribeToJobEvents(jobId, fullName) {
+    if (demoBridge) {
+      demoBridge.streamJob(jobId, (evt) => applyJobProgress(evt, fullName));
+      return;
+    }
     if (typeof EventSource === "undefined") {
       pollJobFallback(jobId, fullName);
       return;
@@ -1078,6 +1109,9 @@
   async function init() {
     applyTheme(localStorage.getItem(THEME_KEY) || "dark");
     bindEvents();
+    if (demoBridge) {
+      await demoBridge.init();
+    }
     await Promise.all([loadHealth(), refreshSessionAndWatchlist()]);
     await loadTrending(false);
   }
