@@ -135,11 +135,19 @@ uvicorn app.main:app --reload --port 8000
 
 ---
 
-## Docker 部署模板与验证状态
+## Docker 与 Hugging Face Spaces 在线部署
 
 ```bash
-# 容器启动模板（持久化 SQLite 至命名卷 trendlens_data）
+# 本地容器启动模板（映射 8000 端口并持久化 SQLite 至命名卷 trendlens_data）
 TRENDLENS_SECRET_KEY="replace-with-strong-secret" docker compose up -d --build
+```
+
+### 一键同步到 Hugging Face Spaces（Docker SDK，默认 7860 端口）
+
+[Dockerfile](Dockerfile) 已适配非 root `UID 1000` 权限与 `${PORT:-7860}` 动态端口；可通过配套脚本直接将运行文件与 [Space 清单](deploy/huggingface/README.md) 同步到 Hugging Face Docker Space：
+
+```powershell
+.\deploy\huggingface\sync_space.ps1 -SpaceRepo "https://huggingface.co/spaces/<你的用户名>/trendlens"
 ```
 
 - **已实测通过**：

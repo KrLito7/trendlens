@@ -7,6 +7,7 @@ services:
     ports:
       - "8000:8000"
     environment:
+      PORT: 8000
       TRENDLENS_DB_PATH: /app/data/trendlens.db
       TRENDLENS_DEMO_MODE: ${TRENDLENS_DEMO_MODE:-true}
       TRENDLENS_SECRET_KEY: ${TRENDLENS_SECRET_KEY:-}
