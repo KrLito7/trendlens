@@ -1,12 +1,12 @@
 ---
 title: TrendLens
 emoji: 📊
-colorFrom: slate
+colorFrom: gray
 colorTo: blue
 sdk: static
 pinned: false
 license: mit
-short_description: GitHub Trending AI Radar & Architecture Analyzer (Interactive Preview)
+short_description: GitHub Trending AI radar and architecture analyzer
 ---
 
 # TrendLens — Interactive Static Preview
