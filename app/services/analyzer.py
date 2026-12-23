@@ -30,6 +30,35 @@ def _extract_bullets(readme: str) -> List[str]:
     return out[:8]
 
 
+_NEGATION_PREFIX_RE = re.compile(
+    r"(?:\b(?:no|not|without|don't|doesn't|avoid|avoids|avoiding|instead\s+of|migrated\s+off|moved\s+off|replaced|replacing|drop|dropped|zero)\b"
+    r"|无需|不依赖|不使用|不需要|不再使用|替代|摒弃|去掉|移除了?)"
+    r"[\s,，:：\"'`]*$",
+    re.I,
+)
+_CLAUSE_BREAK_RE = re.compile(r"[.!?;\n。！？；]")
+
+
+def _readme_has_positive_signal(readme_low: str, needle: str) -> bool:
+    """Return True when ``needle`` appears in README without a close negation prefix."""
+    pat = re.escape(needle)
+    if needle and needle[0].isalnum():
+        pat = r"(?<![a-z0-9_])" + pat
+    if needle and needle[-1].isalnum():
+        pat = pat + r"(?![a-z0-9_])"
+    for match in re.finditer(pat, readme_low):
+        idx = match.start()
+        window_start = max(0, idx - 28)
+        prefix = readme_low[window_start:idx]
+        # Only inspect the current clause so a prior sentence cannot negate this one.
+        breaks = list(_CLAUSE_BREAK_RE.finditer(prefix))
+        if breaks:
+            prefix = prefix[breaks[-1].end():]
+        if not _NEGATION_PREFIX_RE.search(prefix):
+            return True
+    return False
+
+
 def _infer_stack(ctx: Dict[str, Any]) -> List[str]:
     stack: List[str] = []
     lang = (ctx.get("language") or "").strip()
@@ -48,8 +77,16 @@ def _infer_stack(ctx: Dict[str, Any]) -> List[str]:
         ("SQLite", ("sqlite",)),
         ("Automated Tests", ("tests/", "pytest", "unittest")),
     )
+    readme_needles = {
+        "Docker": ("dockerfile", "docker-compose", "docker"),
+    }
     for label, needles in signals:
-        if any(n in tree_str or n in readme_low for n in needles) and label not in stack:
+        in_tree = any(n in tree_str for n in needles)
+        in_readme = any(
+            _readme_has_positive_signal(readme_low, n)
+            for n in readme_needles.get(label, needles)
+        )
+        if (in_tree or in_readme) and label not in stack:
             stack.append(label)
     return stack[:6]
 
@@ -99,33 +136,64 @@ def rule_based_analysis(ctx: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
-def _parse_llm_json(raw: str) -> Optional[Dict[str, Any]]:
+def _extract_first_json_object(raw: str) -> Optional[Dict[str, Any]]:
+    """Parse the first valid JSON object, tolerating fences and stray prose braces."""
     text = (raw or "").strip()
+    if not text:
+        return None
     fence = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", text, re.S)
     if fence:
-        text = fence.group(1)
-    else:
-        brace = re.search(r"\{.*\}", text, re.S)
-        if brace:
-            text = brace.group(0)
-    try:
-        data = json.loads(text)
-    except ValueError:
+        try:
+            obj = json.loads(fence.group(1))
+            if isinstance(obj, dict):
+                return obj
+        except ValueError:
+            pass
+    decoder = json.JSONDecoder()
+    pos = 0
+    while True:
+        idx = text.find("{", pos)
+        if idx < 0:
+            return None
+        try:
+            obj, _end = decoder.raw_decode(text, idx)
+        except ValueError:
+            pos = idx + 1
+            continue
+        if isinstance(obj, dict):
+            return obj
+        pos = idx + 1
+
+
+def _clean_str_list(raw: Any, limit: int) -> List[str]:
+    items = raw if isinstance(raw, list) else ([raw] if raw else [])
+    out: List[str] = []
+    for item in items:
+        s = str(item or "").strip()
+        if s:
+            out.append(s)
+        if len(out) >= limit:
+            break
+    return out
+
+
+def _parse_llm_json(raw: str) -> Optional[Dict[str, Any]]:
+    data = _extract_first_json_object(raw)
+    if not data:
         return None
-    if not isinstance(data, dict) or not data.get("what_it_does"):
+    what = str(data.get("what_it_does") or "").strip()
+    architecture = str(data.get("architecture") or "").strip()
+    tradeoffs = str(data.get("tradeoffs") or "").strip()
+    entries = _clean_str_list(data.get("entry_points"), 4)
+    if not (what and architecture and tradeoffs and entries):
         return None
-    entries = data.get("entry_points")
-    if not isinstance(entries, list):
-        entries = [str(entries)] if entries else []
-    stack = data.get("tech_stack")
-    if not isinstance(stack, list):
-        stack = []
+    stack = _clean_str_list(data.get("tech_stack"), 6)
     return {
-        "what_it_does": str(data.get("what_it_does") or ""),
-        "architecture": str(data.get("architecture") or ""),
-        "tradeoffs": str(data.get("tradeoffs") or ""),
-        "entry_points": [str(x) for x in entries[:4]],
-        "tech_stack": [str(x) for x in stack[:6]],
+        "what_it_does": what,
+        "architecture": architecture,
+        "tradeoffs": tradeoffs,
+        "entry_points": entries,
+        "tech_stack": stack,
     }
 
 

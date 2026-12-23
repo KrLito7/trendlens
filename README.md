@@ -91,8 +91,8 @@ trendlens/
 │   └── main.py         # FastAPI 应用工厂与生命周期初始化
 ├── tools/              # build_static.py（导出零后端静态交互产物 dist/）
 ├── deploy/huggingface/ # Hugging Face Space 部署配置与同步脚本
-├── tests/              # 14 项 pytest 集成与单元验证（鉴权、抓取、SSE、越权隔离）
-├── docs/               # README 实机截图资源
+├── tests/              # 29 项 pytest（14 项集成与越权隔离测试 + 15 项四维拆解离线评测）
+├── docs/               # README 实机截图与四维评测指南（analyzer-eval-guide.md）
 ├── .github/workflows/  # CI（Python 3.11 / 3.13）与 GitHub Pages 自动部署
 ├── Dockerfile
 ├── docker-compose.yml
@@ -169,7 +169,7 @@ TRENDLENS_SECRET_KEY="replace-with-strong-secret" docker compose up -d --build
 - **Docker 版 Space 清单（[`deploy/huggingface/README.md`](deploy/huggingface/README.md)）**：兼容 `UID 1000` 与 `${PORT}`，可用于有计算配额的 Docker Host / Space（当前 HF 免费个人账户仅开放 Static Space）。
 
 - **已实测通过**：
-  - `pytest -v` **14/14 全部通过**（含 `POST /api/repos/analyze` + SSE 流式完成、OpenAI 兼容接口 Mock、HTML 解析与跨用户越权隔离 `404` 检查），GitHub Actions CI（Python 3.11 / 3.13）通过。
+  - `pytest -v` **29/29 全部通过**（含 14 项集成与越权隔离测试、OpenAI 兼容接口 Mock、HTML 解析，以及 [analyzer-eval-guide.md](docs/analyzer-eval-guide.md) 15 项四维拆解离线评测），GitHub Actions CI（Python 3.11 / 3.13）通过。
   - [`Dockerfile`](Dockerfile) 已在 Render 云端实际完成镜像构建与部署运行，公网访问 `https://trendlens-i0qb.onrender.com/` 与 `/api/health` 均返回 HTTP `200`。
   - 无头 Edge 实测深浅双主题、注册登录、内联 SSE 拆解、收藏笔记保存、静态产物 `dist/` 与桌面/移动端零横向溢出；通过 `design-taste-frontend` `look.mjs` 5 视口审计（`1440×900` / `1024×768` / `768×1024` / `390×844` / `320×720`，`findings: []`）；GitHub Pages 与 HF Static Space 公网访问均返回 HTTP `200`。
 - **尚未在本机容器实跑**：本机已安装 Docker Desktop 4.103.0，但尚未完成 Windows WSL2 内核启用/更新，故本地 `docker compose up -d --build` 尚待 WSL2 就绪后补测（生产同源 [`Dockerfile`](Dockerfile) 已在 Render 云端构建通过）。
